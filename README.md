@@ -2,7 +2,7 @@
 
 내가 만든 앱을 한곳에서 받고, 열고, 새 버전으로 바꾸는 윈도우 프로그램이에요.
 
-**[내 앱 모음 받기](https://github.com/apple2967/my-apps/releases/latest/download/MyApps.exe)** (윈도우 10, 11)
+**[내 앱 모음 받기](https://raw.githubusercontent.com/apple2967/my-apps/main/files/my-apps-1.0.exe)** (윈도우 10, 11)
 
 처음 열 때 파란 경고 창이 뜨면 **추가 정보**, **실행**을 차례로 누르세요. 개인이 만든 프로그램이라 나오는 창이에요.
 
@@ -14,10 +14,9 @@
 
 ## 새 버전이 퍼지는 순서
 
-1. `python3 release.py <앱 이름> <exe 파일>`이 `apps.ini`를 고치고 `dist/<앱 이름>-<버전>.exe`를 만들어요.
-2. GitHub Releases에 `<앱 이름>-<버전>` 태그로 그 exe를 먼저 올려요.
-3. 그다음 `apps.ini`를 올려요.
-4. 공부 타이머는 5분마다, 내 앱 모음은 켜져 있는 동안 2분마다 `apps.ini`를 봐요. GitHub가 파일을 5분쯤 기억해 두기 때문에 보통 10분 안에 바뀌어요.
+1. `python3 release.py <앱 이름> <exe 파일>`이 `files` 폴더에 exe를 넣고 `apps.ini`를 고쳐요.
+2. 바뀐 파일을 커밋해서 `main`에 올려요.
+3. 공부 타이머는 5분마다, 내 앱 모음은 켜져 있는 동안 2분마다 `apps.ini`를 봐요. GitHub가 파일을 5분쯤 기억해 두기 때문에 보통 10분 안에 바뀌어요.
 
 받은 파일은 크기, SHA-256, 앱 이름, 버전이 `apps.ini`와 모두 같을 때만 써요.
 

@@ -5,13 +5,13 @@
 예:     python3 release.py study-timer 공부타이머.exe
 
 exe 안에 적힌 버전을 읽고 크기와 SHA-256을 계산해서 apps.ini의 그 앱 칸을 고친다.
-exe는 GitHub Releases에 <앱 이름>-<버전> 태그로, <앱 이름>-<버전>.exe 이름으로 올린다.
-exe를 먼저 올리고 apps.ini를 나중에 올려야 한다.
+exe는 files/<앱 이름>-<버전>.exe로 넣고, 바로 앞 버전 하나만 남기고 더 오래된 파일은 지운다.
+그다음 바뀐 파일을 모두 커밋해서 main에 올리면 된다.
 """
 import hashlib, re, shutil, sys
 from pathlib import Path
 
-BASE = "https://github.com/apple2967/my-apps/releases/download/{tag}/{tag}.exe"
+BASE = "https://raw.githubusercontent.com/apple2967/my-apps/main/files/{tag}.exe"
 
 
 def text(data, key):
@@ -22,7 +22,7 @@ def text(data, key):
     return s.split("\0")[0]
 
 
-def main(app, exe, base=BASE, ini="apps.ini", out="dist"):
+def main(app, exe, base=BASE, ini="apps.ini", out="files"):
     data = Path(exe).read_bytes()
     version = ".".join(text(data, "FileVersion").split(".")[:2])
     tag = f"{app}-{version}"
@@ -44,6 +44,13 @@ def main(app, exe, base=BASE, ini="apps.ini", out="dist"):
     Path(ini).write_text("\n".join(lines), "utf-8")
     Path(out).mkdir(exist_ok=True)
     shutil.copy(exe, Path(out) / f"{tag}.exe")
+    old = [f for f in Path(out).glob("*.exe") if re.fullmatch(re.escape(app) + r"-[\d.]+\.exe", f.name)]
+    old.sort(key=lambda f: [int(x) for x in f.stem[len(app) + 1:].split(".")])
+    for f in old[:-2]:
+        f.unlink()
+    readme = Path(ini).with_name("README.md")
+    if app == "my-apps" and readme.exists():     # 받기 링크를 새 파일로
+        readme.write_text(re.sub(r"files/my-apps-[\d.]+\.exe", f"files/{tag}.exe", readme.read_text("utf-8")), "utf-8")
     print(tag)
 
 
