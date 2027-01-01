@@ -2,8 +2,8 @@
 1 ICON "app.ico"
 1 24 "app.manifest"
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 1,1,0,0
+PRODUCTVERSION 1,1,0,0
 FILETYPE 1
 BEGIN
   BLOCK "StringFileInfo"
@@ -14,8 +14,8 @@ BEGIN
       VALUE "ProductName", L"\xB0B4 \xC571 \xBAA8\xC74C"
       VALUE "OriginalFilename", "MyApps.exe"
       VALUE "InternalName", "MyApps"
-      VALUE "FileVersion", "1.0.0.0"
-      VALUE "ProductVersion", "1.0.0.0"
+      VALUE "FileVersion", "1.1.0.0"
+      VALUE "ProductVersion", "1.1.0.0"
     END
   END
   BLOCK "VarFileInfo"

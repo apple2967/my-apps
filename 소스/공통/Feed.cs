@@ -261,7 +261,11 @@ namespace MyApps
             catch (ArgumentException) { }
             catch (NotSupportedException) { }
             string mine = Home(a);
-            return File.Exists(mine) ? mine : null;
+            if (File.Exists(mine)) return mine;
+            // 아직 한 번도 안 켠 앱이 이 프로그램과 같은 폴더에 있으면 그걸 쓴다. 두 개가 깔리지 않게.
+            string near = Path.Combine(Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location), a.File);
+            try { return File.Exists(near) && FileVersionInfo.GetVersionInfo(near).InternalName == a.Internal ? near : null; }
+            catch (IOException) { return null; }
         }
 
         // 내 앱 모음이 새로 설치할 때 쓰는 자리

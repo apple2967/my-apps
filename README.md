@@ -2,7 +2,7 @@
 
 내가 만든 앱을 한곳에서 받고, 열고, 새 버전으로 바꾸는 윈도우 프로그램이에요.
 
-**[내 앱 모음 받기](https://raw.githubusercontent.com/apple2967/my-apps/main/files/my-apps-1.0.exe)** (윈도우 10, 11)
+**[내 앱 모음 받기](https://raw.githubusercontent.com/apple2967/my-apps/main/files/my-apps-1.1.exe)** (윈도우 10, 11)
 
 처음 열 때 파란 경고 창이 뜨면 **추가 정보**, **실행**을 차례로 누르세요. 개인이 만든 프로그램이라 나오는 창이에요.
 
