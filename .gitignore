@@ -1,4 +1,6 @@
 *.exe
 !files/*.exe
 *.res
+*.pem
+*.key
 __pycache__/

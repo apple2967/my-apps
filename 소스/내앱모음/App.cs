@@ -19,8 +19,8 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("내 앱 모음")]
 [assembly: AssemblyProduct("내 앱 모음")]
 [assembly: AssemblyDescription("내가 만든 앱을 받고, 열고, 새 버전으로 바꿔 주는 앱")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace MyApps
@@ -45,6 +45,7 @@ namespace MyApps
         readonly uint wake;
         bool busy;
         string fresh;                // 받아 둔 내 앱 모음 새 버전
+        AppInfo freshInfo;
 
         public Window Window { get { return win; } }
 
@@ -146,12 +147,14 @@ namespace MyApps
             if (rows.Count == 0) empty.Text = "앱 목록을 가져오는 중이에요";
             Run(delegate
             {
+                Feed.Forged = false;
                 List<AppInfo> all = Feed.Fetch();
                 OnScreen(delegate
                 {
                     if (all != null) { foreach (Row r in rows) r.Problem = ""; Fill(all); }
-                    else empty.Text = "앱 목록을 가져오지 못했어요.\n인터넷 연결을 보고 다시 확인을 눌러 주세요.";
-                    note.Text = all != null ? DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture) + "에 확인했어요" : "인터넷에서 확인하지 못했어요";
+                    else empty.Text = Feed.Forged ? "앱 목록의 서명이 맞지 않아서 쓰지 않았어요.\n누가 GitHub의 목록을 바꿨을 수 있어요."
+                        : "앱 목록을 가져오지 못했어요.\n인터넷 연결을 보고 다시 확인을 눌러 주세요.";
+                    note.Text = all != null ? DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture) + "에 확인했어요" : Feed.Forged ? "목록 서명이 달라 업데이트를 멈췄어요" : "인터넷에서 확인하지 못했어요";
                 });
                 if (all != null)
                 {
@@ -168,7 +171,7 @@ namespace MyApps
                         else if (a.Kind == "hub" && a.Internal == "MyApps" && a.Version > Mine && fresh == null)
                         {
                             string f = Feed.Download(a, Got, null);
-                            if (f != null) OnScreen(delegate { fresh = f; renew.Visibility = Visibility.Visible; note.Text = "내 앱 모음 " + a.VersionText + " 준비됨"; });
+                            if (f != null) OnScreen(delegate { fresh = f; freshInfo = a; renew.Visibility = Visibility.Visible; note.Text = "내 앱 모음 " + a.VersionText + " 준비됨"; });
                         }
                     }
                 }
@@ -244,17 +247,34 @@ namespace MyApps
         void Renew()
         {
             if (fresh == null) return;
-            bool put = Swap.Put(fresh, Self);
+            bool put = false, wrong = false;
             try
             {
+                put = Swap.Put(fresh, Self);
+                // 켜기 직전에 붙잡은 채로 다시 확인한다.
                 if (put)
-                {
-                    using (Process.Start(new ProcessStartInfo(Self, "--updated") { UseShellExecute = false })) { }
-                    win.Close();
-                    return;
-                }
+                    using (FileStream h = Feed.Hold(Self, freshInfo))
+                        if (h != null)
+                        {
+                            using (Process.Start(new ProcessStartInfo(Self, "--updated") { UseShellExecute = false })) { }
+                            win.Close();
+                            return;
+                        }
+                wrong = put;
             }
-            catch (Win32Exception) { Swap.Undo(fresh, Self); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (Win32Exception) { }
+            if (put) Swap.Undo(fresh, Self);
+            if (wrong)
+            {
+                // 그사이 바뀐 파일은 버리고 다시 받는다.
+                Feed.Remove(fresh);
+                fresh = null;
+                renew.Visibility = Visibility.Collapsed;
+                Check();
+                return;
+            }
             renew.Content = "바꾸지 못했어요, 다시 시도";
         }
 

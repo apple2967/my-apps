@@ -22,12 +22,26 @@ namespace MyApps
     {
 #if TEST
         public const string Base = "http://127.0.0.1:8123/";
-        const string Files = Base;
+        const string Key =
+            "scsmDhgzXalTHrIP72MrUVHOMqisoygyqqPGgTuSTF/Y3oMar+5gbPIHfN1emO/q0nLKvEjDFshbba+M8o7khHtvCJvygUva9kJD" +
+            "fv0MPiBtsAtj8h0CYogi47BEKvKj0n5hOfzvN3cDCJZPx9OtlXd8tJ5B5fVseow4J6QV/Mo9ipHnoD3ocNbf70qybRWpobOjIpeo" +
+            "DgxUB+9Ez48Xmi97SCJrA7nKTkdbiiuUgLxhK4YKpFLPLwWehaeiqYSyr7qRPrEziGNgLdi6KEXD3cjpicI/XboXmNVNXpoKeouu" +
+            "3YYrm4QXA37Mwdo3umAH3JTe6+Ux56wSABJF4YrQgGAiW94rsTsqO14K/GJe4SvOsujuHHcrllqoqdnvmbgxRUad4MfGSvl3beyQ" +
+            "N8rmBcnP2LRwFhYHI5QM/b/qQbEjikv57xpi4aTCheF3d/kPNYb/GwTPG16xc0kmlAtWyM4DePeYhRH+v2C9qXmROhzUbm9mhb5/" +
+            "J89is9D9A1l3";
 #else
         public const string Base = "https://raw.githubusercontent.com/apple2967/my-apps/main/";
-        const string Files = "https://github.com/apple2967/my-apps/releases/download/";
+        // 서명 확인용 공개 열쇠. 짝이 되는 비밀 열쇠는 GitHub에 없고, 그게 있어야만 목록을 고칠 수 있다.
+        const string Key =
+            "3A+eQIZEZGDO0UBv6lMc/6mctyn2oIHdEbsuzq3Nlsvhp22KInGfuHIDVDdqF3g3Rqt+u7lnubrvYQibNOQipzzJq2C/yKUsvhxm" +
+            "AV3k3E9MEboaOrzizBhHYwyDnmKWxzzkEFFOry3nPCeGHS9SEXp9kdzc7Ok9k0UHYK8FOUco/mISkquRqu6TfwpgoHt+HlbTwePZ" +
+            "AEG/pL920eYWs7GH8wc41eqxEXv7F8990XvwfISRBLFFXuTb62bOJygYSSfAIGyyy6XI+SazVs5z5znpWyG4d5NTSwZhlLQ1hutz" +
+            "9Q0Qg+drwRxkjPd3NVZOg+uIGQudyepAbb8yhd5xdRvUzHbD+BjDUzY8aP3Qvk/lmm+km1nlkwQ2U13yU1sN8x7w+FfiPI2GqGHL" +
+            "QrYR/EWLUtG57I0pk6/MNBDHLZbvj58WcSnxFKeBvLeorC+7ikAKi3lhAESIx8pi3t4cnN6tUokP+lDJsoZOT/1vTBsUIsiKY6NN" +
+            "6M6HleaSGKlb";
 #endif
         const string FirstLine = "# my-apps 1";
+        const string SignMark = "\n# sign ";
         const long MaxSize = 200L * 1024 * 1024;
 
         public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyApps");
@@ -56,17 +70,39 @@ namespace MyApps
         static bool Good(AppInfo a)
         {
             if (!Plain(a.Id) || a.Name.Length == 0) return false;
-            if (a.Kind == "web") return a.Url.StartsWith("https://", StringComparison.Ordinal);
+            if (a.Kind == "web") return a.Url.StartsWith("https://", StringComparison.Ordinal) && a.Url.IndexOfAny(new[] { '"', ' ' }) < 0;
             if (a.Kind != "exe" && a.Kind != "hub") return false;
             return Plain(a.File) && a.File.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
                 && a.Sha.Length == 64 && a.Size > 0 && a.Size <= MaxSize && a.Internal.Length > 0
-                && (a.Url.StartsWith(Files, StringComparison.Ordinal) || a.Url.StartsWith(Base, StringComparison.Ordinal));
+                && a.Url.StartsWith(Base, StringComparison.Ordinal);
         }
 
-        // 첫 줄이 다르면 null. 와이파이 로그인 화면 같은 엉뚱한 답을 목록으로 착각하지 않으려고.
+        // 맨 끝 줄의 서명이 그 앞 내용 전체와 맞는지. 한 글자라도 바뀌면 틀린다.
+        static bool Signed(string text)
+        {
+            int at = text.LastIndexOf(SignMark, StringComparison.Ordinal);
+            if (at < 0) return false;
+            try
+            {
+                byte[] sign = Convert.FromBase64String(text.Substring(at + SignMark.Length).Trim());
+                byte[] key = Convert.FromBase64String(Key);
+                if (sign.Length != key.Length) return false;
+                using (var rsa = new RSACryptoServiceProvider())
+                {
+                    rsa.PersistKeyInCsp = false;
+                    rsa.ImportParameters(new RSAParameters { Modulus = key, Exponent = new byte[] { 1, 0, 1 } });
+                    return rsa.VerifyData(Encoding.UTF8.GetBytes(text.Substring(0, at + 1)), sign, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                }
+            }
+            catch (FormatException) { return false; }
+            catch (CryptographicException) { return false; }
+        }
+
+        // 서명이 틀리거나 첫 줄이 다르면 null. 누가 목록을 고쳤거나, 와이파이 로그인 화면 같은 엉뚱한 답인 경우.
         public static List<AppInfo> Read(string text)
         {
-            string[] lines = text.TrimStart('\uFEFF').Split('\n');
+            if (!Signed(text)) return null;
+            string[] lines = text.Split('\n');
             if (lines[0].Trim() != FirstLine) return null;
             var all = new List<AppInfo>();
             AppInfo a = null;
@@ -102,8 +138,12 @@ namespace MyApps
             r.UserAgent = "my-apps";
             r.Timeout = 15000;
             r.ReadWriteTimeout = 30000;
+            r.AllowAutoRedirect = false;      // 다른 주소로 넘기는 답은 따라가지 않는다
             r.CachePolicy = new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.BypassCache);
-            return (HttpWebResponse)r.GetResponse();
+            var a = (HttpWebResponse)r.GetResponse();
+            if (a.StatusCode == HttpStatusCode.OK) return a;
+            a.Close();
+            throw new IOException("답이 이상해요");
         }
 
         static byte[] Small(string url, int max)
@@ -123,13 +163,18 @@ namespace MyApps
             }
         }
 
+        // 우리 목록처럼 생겼는데 서명이 틀리면 true. 누가 고쳤을 수 있다.
+        public static volatile bool Forged;
+
         // 인터넷에서 목록을 가져온다. 안 되면 null.
         public static List<AppInfo> Fetch()
         {
             try
             {
                 byte[] b = Small(Base + "apps.ini", 256 * 1024);
-                List<AppInfo> all = Read(Encoding.UTF8.GetString(b));
+                string text = Encoding.UTF8.GetString(b);
+                List<AppInfo> all = Read(text);
+                Forged = all == null && text.StartsWith(FirstLine, StringComparison.Ordinal);
                 if (all == null || all.Count == 0) return null;
                 try
                 {
@@ -207,10 +252,22 @@ namespace MyApps
 
         static bool Same(string path, AppInfo a)
         {
-            if (new FileInfo(path).Length != a.Size) return false;
-            using (FileStream f = File.OpenRead(path))
-            using (SHA256 h = SHA256.Create())
-                return BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").ToLowerInvariant() == a.Sha;
+            using (FileStream f = Hold(path, a)) return f != null;
+        }
+
+        // 서명된 목록의 그 파일이 맞으면, 아무도 못 바꾸게 붙잡은 채로 돌려준다. 붙잡고 있는 동안 켜면 바꿔치기할 틈이 없다.
+        public static FileStream Hold(string path, AppInfo a)
+        {
+            FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            bool ok = false;
+            try
+            {
+                if (f.Length == a.Size)
+                    using (SHA256 h = SHA256.Create())
+                        ok = BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").ToLowerInvariant() == a.Sha;
+                return ok ? f : null;
+            }
+            finally { if (!ok) f.Dispose(); }
         }
 
         public static void Remove(string path)

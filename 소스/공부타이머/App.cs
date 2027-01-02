@@ -19,8 +19,8 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("공부 타이머")]
 [assembly: AssemblyProduct("공부 타이머")]
 [assembly: AssemblyDescription("정한 시간 동안 게임을 막아 주는 공부 타이머")]
-[assembly: AssemblyVersion("2.10.0.0")]
-[assembly: AssemblyFileVersion("2.10.0.0")]
+[assembly: AssemblyVersion("2.11.0.0")]
+[assembly: AssemblyFileVersion("2.11.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace StudyTimer

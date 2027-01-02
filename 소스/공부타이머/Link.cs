@@ -87,7 +87,7 @@ namespace StudyTimer
         {
             try
             {
-                using (Process.Start("explorer.exe", "\"" + (Feed.Shortcut(Title) ?? Link()) + "\"")) { }
+                using (Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + (Feed.Shortcut(Title) ?? Link()) + "\"")) { }
                 return true;
             }
             catch (Win32Exception) { return false; }
@@ -100,7 +100,6 @@ namespace StudyTimer
         static readonly string Self = System.Reflection.Assembly.GetExecutingAssembly().Location;
         static readonly Version Mine = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
         readonly string dir = Path.Combine(Path.GetDirectoryName(Self), "업데이트");
-        long lastSize = -1;
         public Version Ready;
 
         public static string VersionText { get { return Mine.Major + "." + Mine.Minor; } }
@@ -169,34 +168,34 @@ namespace StudyTimer
             });
         }
 
-        // 여러 개가 있으면 가장 높은 버전
-        string Found(out Version best)
+        // 업데이트 폴더에는 아무 프로그램이나 파일을 넣을 수 있다. 이 앱은 관리자 권한으로 돌아가니까,
+        // 서명된 목록에 적힌 바로 그 파일이 아니면 버튼도 띄우지 않는다.
+        string Found(out AppInfo a)
         {
-            string hit = null;
-            best = Mine;
-            if (!Directory.Exists(dir)) return null;
+            a = Feed.Find(Feed.Cached(), Id);
+            if (a == null || a.Kind != "exe" || a.Internal != "StudyTimer" || a.Version <= Mine || !Directory.Exists(dir)) return null;
             foreach (string f in Directory.GetFiles(dir, "*.exe"))
             {
-                FileVersionInfo v = FileVersionInfo.GetVersionInfo(f);
-                Version ver = Feed.Parse4(v.FileVersion);
-                if (v.InternalName == "StudyTimer" && ver > best) { best = ver; hit = f; }
+                var i = new FileInfo(f);
+                if (i.Length != a.Size) continue;
+                string key = f + "|" + i.LastWriteTimeUtc.Ticks + "|" + a.Sha;
+                if (key == good) return f;
+                if (key == bad) continue;
+                using (FileStream h = Feed.Hold(f, a)) { if (h != null) { good = key; return f; } }
+                bad = key;
             }
-            return hit;
+            return null;
         }
+        string good, bad;      // 3초마다 8MB를 다시 읽지 않게, 확인한 결과를 기억한다
 
-        // 다 들어온 파일인지(크기가 그대로인지) 확인한 다음 알린다.
         public void Check()
         {
             Ready = null;
             try
             {
-                Version ver;
-                string f = Found(out ver);
-                if (f == null) { lastSize = -1; Ask(); return; }
-                long size = new FileInfo(f).Length;
-                if (size != lastSize || size < 100000) { lastSize = size; return; }
-                using (new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.Read)) { }
-                Ready = ver;
+                AppInfo a;
+                if (Found(out a) != null) Ready = a.Version;
+                else Ask();
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -205,18 +204,28 @@ namespace StudyTimer
         public bool Apply()
         {
             string f = null;
+            bool put = false, wrong = false;
             try
             {
-                Version ver;
-                f = Found(out ver);
+                AppInfo a;
+                f = Found(out a);
                 if (f == null || !Swap.Put(f, Self)) return false;
-                using (Process.Start(new ProcessStartInfo(Self, "--updated") { UseShellExecute = false })) { }
-                return true;
+                put = true;
+                // 기억해 둔 결과를 믿지 않고, 켜기 직전에 붙잡은 채로 다시 확인한다.
+                using (FileStream h = Feed.Hold(Self, a))
+                    if (h != null)
+                    {
+                        using (Process.Start(new ProcessStartInfo(Self, "--updated") { UseShellExecute = false })) { }
+                        return true;
+                    }
+                wrong = true;
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             catch (Win32Exception) { }
-            if (f != null) Swap.Undo(f, Self);
+            if (put) Swap.Undo(f, Self);
+            good = null;
+            if (wrong) Feed.Remove(f);      // 그사이 바뀐 파일은 버리고 다시 받는다
             return false;
         }
 
