@@ -57,6 +57,41 @@
     <Setter Property="Height" Value="36"/>
     <Setter Property="Padding" Value="0"/>
   </Style>
+  <Style x:Key="Go" TargetType="Button" BasedOn="{StaticResource Base}">
+    <Setter Property="Background" Value="{StaticResource Ink}"/>
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="FontSize" Value="19"/>
+    <Setter Property="FontWeight" Value="Bold"/>
+    <Setter Property="Height" Value="58"/>
+    <Setter Property="MinWidth" Value="196"/>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#26493F"/></Trigger>
+    </Style.Triggers>
+  </Style>
+  <Style x:Key="Pill" TargetType="Button" BasedOn="{StaticResource Base}">
+    <Setter Property="Background" Value="{StaticResource Ink}"/>
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="Padding" Value="12,0"/>
+  </Style>
+  <Style x:Key="Tile" TargetType="RadioButton">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Width" Value="196"/>
+    <Setter Property="Height" Value="80"/>
+    <Setter Property="Margin" Value="0,0,12,0"/>
+    <Setter Property="FontSize" Value="14.5"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+      <Border x:Name="b" Background="#66FFFFFF" CornerRadius="16" Padding="14,0"><ContentPresenter VerticalAlignment="Center"/></Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#99FFFFFF"/></Trigger>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="White"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style x:Key="Tab" TargetType="RadioButton">
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="FontSize" Value="14"/>

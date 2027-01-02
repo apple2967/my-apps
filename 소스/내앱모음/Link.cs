@@ -1,9 +1,12 @@
 using System;
+using System.Globalization;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using MyApps;
 
@@ -41,17 +44,20 @@ namespace StudyTimer
             return unchecked((uint)Environment.TickCount - i.dwTime) / 1000.0;
         }
 
-        bool Looking()
+        // 지금 맨 앞에 있는 창의 제목. 이 프로그램의 창이면 빈칸.
+        string Front()
         {
             IntPtr h = GetForegroundWindow();
-            if (h == IntPtr.Zero) return false;
+            if (h == IntPtr.Zero) return "";
             uint pid;
             GetWindowThreadProcessId(h, out pid);
-            if (pid == self) return false;
+            if (pid == self) return "";
             var s = new StringBuilder(512);
             GetWindowTextW(h, s, s.Capacity);
-            return s.ToString().IndexOf(Title, StringComparison.OrdinalIgnoreCase) >= 0 && Idle() < IdleLimit;
+            return s.ToString();
         }
+
+        bool Looking() { return Front().IndexOf(Title, StringComparison.OrdinalIgnoreCase) >= 0 && Idle() < IdleLimit; }
 
         // 공부 중일 때 1초마다 부른다.
         public void Tick()
@@ -74,27 +80,78 @@ namespace StudyTimer
             store.AddToeic(from, to);
         }
 
-        // 토익 앱 주소가 바뀌면 목록만 고치면 되게, 받아 둔 목록의 주소를 먼저 쓴다.
-        static string Link()
-        {
-            AppInfo a = Feed.Find(Feed.Cached(), "toeic");
-            return a != null && a.Kind == "web" ? a.Url : Url;
-        }
-
-        // 설치한 앱이 있으면 그걸로, 없으면 브라우저로 연다.
-        // 탐색기에 맡겨서 여는 이유: 타이머의 관리자 권한이 토익 앱에 옮겨 가지 않게 하려고.
         public static bool Launch()
         {
-            try
+            return Opener.Web(Feed.Find(Feed.Cached(), "toeic") ?? new AppInfo { Id = "toeic", Name = Title, Kind = "web", Url = Url });
+        }
+
+        // 토익 앱은 창 제목 끝에 진도를 적어 준다: 토익 한 달 훈련장 [단어 412/1500, 오늘 3/5]
+        // 이름과 숫자만 읽고, 마지막으로 본 진도를 기억해 둔다. 로그인 정보나 공부 내용은 보지 않는다.
+        List<Goal> goals;
+        DateTime goalsAt;
+        string goalsText;
+        string GoalsFile { get { return Path.Combine(store.Dir, "toeic.txt"); } }
+
+        public static List<Goal> Parse(string title)
+        {
+            var list = new List<Goal>();
+            Match m = Regex.Match(title, @"\[([^\[\]]{1,90})\]");
+            if (!m.Success) return list;
+            foreach (string part in m.Groups[1].Value.Split(','))
             {
-                using (Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + (Feed.Shortcut(Title) ?? Link()) + "\"")) { }
-                return true;
+                Match g = Regex.Match(part, @"^\s*(\S.{0,11}?)\s+(\d{1,5})\s*/\s*(\d{1,5})\s*$");
+                if (g.Success && list.Count < 3 && int.Parse(g.Groups[3].Value) > 0)
+                    list.Add(new Goal { Name = g.Groups[1].Value, Done = int.Parse(g.Groups[2].Value), All = int.Parse(g.Groups[3].Value) });
             }
-            catch (Win32Exception) { return false; }
+            return list;
+        }
+
+        // 1초마다, 공부 중이 아니어도 부른다.
+        public void Glance()
+        {
+            string t = Front();
+            int at = t.IndexOf(Title, StringComparison.OrdinalIgnoreCase);
+            if (at < 0) return;
+            string rest = t.Substring(at + Title.Length);
+            if (rest == goalsText && goalsAt.Date == DateTime.Today) return;
+            List<Goal> found = Parse(rest);
+            if (found.Count == 0) return;
+            goals = found;
+            goalsAt = DateTime.Now;
+            goalsText = rest;
+            try { File.WriteAllText(GoalsFile, goalsAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "\t[" + string.Join(", ", found) + "]", Encoding.UTF8); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        // "오늘"로 시작하는 항목은 그날에만 보여 준다.
+        public List<Goal> Goals()
+        {
+            if (goals == null)
+            {
+                goals = new List<Goal>();
+                try
+                {
+                    if (File.Exists(GoalsFile))
+                    {
+                        string[] f = File.ReadAllText(GoalsFile, Encoding.UTF8).Split('\t');
+                        if (f.Length == 2 && DateTime.TryParseExact(f[0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out goalsAt)) goals = Parse(f[1]);
+                    }
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            return goalsAt.Date == DateTime.Today ? goals : goals.FindAll(g => !g.Name.StartsWith("오늘"));
         }
     }
 
-    // 새 버전으로 바꾸기. "업데이트" 폴더에 더 높은 버전이 들어오면 알아챈다.
+    class Goal
+    {
+        public string Name;
+        public int Done, All;
+        public override string ToString() { return Name + " " + Done + "/" + All; }
+    }
+
     class Updater
     {
         static readonly string Self = System.Reflection.Assembly.GetExecutingAssembly().Location;
@@ -143,29 +200,12 @@ namespace StudyTimer
             Feed.SetWhere(Id, Self);
         }
 
-        const string Id = "study-timer";
-#if TEST
-        const double First = 3, Every = 6;
-#else
-        const double First = 10, Every = 300;
-#endif
-        double next = Native.Seconds() + First;
-        volatile bool asking;
+        const string Id = Apps.SelfId;
 
-        // 5분마다 인터넷의 목록을 보고, 새 버전이 있으면 업데이트 폴더에 받아 둔다. 그다음은 Check가 알아본다.
-        void Ask()
+        // 목록에 새 버전이 있으면 업데이트 폴더에 받아 둔다. 그다음은 Check가 알아본다.
+        public void Get(AppInfo a)
         {
-            if (asking || Ready != null || Native.Seconds() < next) return;
-            asking = true;
-            ThreadPool.QueueUserWorkItem(delegate
-            {
-                try
-                {
-                    AppInfo a = Feed.Find(Feed.Fetch(), Id);
-                    if (a != null && a.Kind == "exe" && a.Internal == "StudyTimer" && a.Version > Mine) Feed.Download(a, dir, null);
-                }
-                finally { next = Native.Seconds() + Every; asking = false; }
-            });
+            if (a.Kind == "exe" && a.Internal == "StudyTimer" && a.Version > Mine) Feed.Download(a, dir, null);
         }
 
         // 업데이트 폴더에는 아무 프로그램이나 파일을 넣을 수 있다. 이 앱은 관리자 권한으로 돌아가니까,
@@ -195,7 +235,6 @@ namespace StudyTimer
             {
                 AppInfo a;
                 if (Found(out a) != null) Ready = a.Version;
-                else Ask();
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -227,6 +266,23 @@ namespace StudyTimer
             good = null;
             if (wrong) Feed.Remove(f);      // 그사이 바뀐 파일은 버리고 다시 받는다
             return false;
+        }
+
+        // 이 프로그램으로 합쳐진 옛 프로그램(공부타이머, 내앱모음)이 같은 폴더에 남아 있으면 치운다.
+        // 새 프로그램이 잘 켜지는 걸 본 다음에 부른다. 다른 폴더나 다른 프로그램은 건드리지 않는다.
+        public static void Tidy()
+        {
+            try
+            {
+                foreach (string f in Directory.GetFiles(Path.GetDirectoryName(Self), "*.exe"))
+                {
+                    if (string.Equals(f, Self, StringComparison.OrdinalIgnoreCase)) continue;
+                    FileVersionInfo v = FileVersionInfo.GetVersionInfo(f);
+                    if (v.InternalName == "MyApps" || v.InternalName == "StudyTimer" && Feed.Parse4(v.FileVersion) < Mine) Feed.Remove(f);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         // 바꾸고 남은 옛 파일과, 이미 지난 버전의 업데이트 파일을 치운다.

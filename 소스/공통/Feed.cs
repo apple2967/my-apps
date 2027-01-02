@@ -11,7 +11,7 @@ namespace MyApps
     // 목록(apps.ini)에 적힌 앱 하나
     class AppInfo
     {
-        public string Id = "", Name = "", About = "", Kind = "", Url = "", Sha = "", Internal = "", File = "", Icon = "";
+        public string Id = "", Name = "", About = "", Kind = "", Url = "", Sha = "", Internal = "", File = "", Icon = "", Color = "";
         public Version Version = new Version(0, 0, 0, 0);
         public long Size;
         public string VersionText { get { return Version.Major + "." + Version.Minor; } }
@@ -126,6 +126,7 @@ namespace MyApps
                     case "internal": a.Internal = v; break;
                     case "file": a.File = v; break;
                     case "icon": a.Icon = v; break;
+                    case "color": a.Color = v; break;
                 }
             }
             all.RemoveAll(delegate(AppInfo x) { return !Good(x); });
@@ -192,10 +193,21 @@ namespace MyApps
         // 지난번에 가져온 목록. 인터넷이 없어도 앱은 열 수 있게.
         public static List<AppInfo> Cached()
         {
-            try { if (File.Exists(CacheFile)) return Read(File.ReadAllText(CacheFile, Encoding.UTF8)) ?? new List<AppInfo>(); }
+            List<AppInfo> all = null;
+            try { if (File.Exists(CacheFile)) all = Read(File.ReadAllText(CacheFile, Encoding.UTF8)); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-            return new List<AppInfo>();
+            return all ?? BuiltIn() ?? new List<AppInfo>();
+        }
+
+        // 처음 켰는데 인터넷이 없을 때 쓰는, 프로그램 안에 넣어 둔 목록. 이것도 서명을 확인한다.
+        static List<AppInfo> BuiltIn()
+        {
+            using (Stream s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("apps.ini"))
+            {
+                if (s == null) return null;
+                using (var r = new StreamReader(s, Encoding.UTF8)) return Read(r.ReadToEnd());
+            }
         }
 
         public static AppInfo Find(List<AppInfo> all, string id)

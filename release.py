@@ -25,7 +25,7 @@ def text(data, key):
     return s.split("\0")[0]
 
 
-MARK = "\n# sign "
+MARK = "# sign "
 
 
 def sign(ini="apps.ini"):
@@ -33,15 +33,14 @@ def sign(ini="apps.ini"):
     if not key or not Path(key).expanduser().is_file():
         sys.exit("비밀 열쇠 파일이 없어요. MYAPPS_KEY에 위치를 적어 주세요")
     body = Path(ini).read_bytes().decode("utf-8").replace("\r\n", "\n")
-    if MARK in body:
-        body = body[:body.rindex(MARK)]
-    body = body.rstrip("\n") + "\n"
+    # 옛 서명 줄만 뺀다. 서명 뒤에 새 칸을 적었어도 지워지지 않게.
+    body = re.sub(r"(?m)^# sign .*$\n?", "", body).strip("\n") + "\n"
     with tempfile.NamedTemporaryFile() as t:
         t.write(body.encode("utf-8"))
         t.flush()
         s = subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(Path(key).expanduser()), t.name],
                            check=True, capture_output=True).stdout
-    Path(ini).write_bytes((body + MARK[1:] + base64.b64encode(s).decode() + "\n").encode("utf-8"))
+    Path(ini).write_bytes((body + MARK + base64.b64encode(s).decode() + "\n").encode("utf-8"))
 
 
 def main(app, exe, base=BASE, ini="apps.ini", out="files"):
@@ -72,8 +71,8 @@ def main(app, exe, base=BASE, ini="apps.ini", out="files"):
     for f in old[:-2]:
         f.unlink()
     readme = Path(ini).with_name("README.md")
-    if app == "my-apps" and readme.exists():     # 받기 링크를 새 파일로
-        readme.write_text(re.sub(r"files/my-apps-[\d.]+\.exe", f"files/{tag}.exe", readme.read_text("utf-8")), "utf-8")
+    if app == "study-timer" and readme.exists():     # 받기 링크를 새 파일로
+        readme.write_text(re.sub(r"files/[\w-]+-[\d.]+\.exe", f"files/{tag}.exe", readme.read_text("utf-8")), "utf-8")
     print(tag)
 
 
